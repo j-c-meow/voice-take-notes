@@ -1,0 +1,45 @@
+import argparse
+import math
+import wave
+from pathlib import Path
+
+
+def describe(path, limit):
+    with wave.open(str(path), "rb") as audio:
+        rate = audio.getframerate()
+        frames = audio.getnframes()
+        channels = audio.getnchannels()
+    if rate <= 0 or frames == 0:
+        raise ValueError("无有效音频帧")
+
+    # 一帧已经包含所有声道的采样值，立体声也只需除以采样率。
+    seconds = frames / rate
+    flag = "  超时" if limit is not None and seconds > limit else ""
+    return f"{path.name}  {seconds:.3f} 秒  {rate} Hz  {channels} 声道{flag}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="录音所在文件夹")
+    parser.add_argument("--limit", type=float, help="可选的时长上限，单位为秒")
+    args = parser.parse_args()
+    if args.limit is not None and not (math.isfinite(args.limit) and args.limit > 0):
+        parser.error("时长上限必须是正数")
+    if not args.folder.is_dir():
+        parser.error("请指定已有文件夹")
+    files = sorted(p for p in args.folder.iterdir() if p.suffix.lower() == ".wav" and p.is_file())
+    if not files:
+        parser.error("该文件夹没有 WAV 文件")
+
+    failed = False
+    for path in files:
+        try:
+            print(describe(path, args.limit))
+        except (OSError, EOFError, ValueError, wave.Error):
+            print(f"{path.name}  无法读取，请检查文件是否为空、损坏或格式不支持")
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
